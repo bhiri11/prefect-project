@@ -1,6 +1,8 @@
 """Pipeline MLOps orchestré avec Prefect (Atelier 3).
 
 Usage :
+    python pipeline_prefect.py --flow install
+    python pipeline_prefect.py --flow api
     python pipeline_prefect.py --flow all
     python pipeline_prefect.py --flow train        (alias : entrainement)
     python pipeline_prefect.py --flow evaluate
@@ -12,13 +14,14 @@ import argparse
 import subprocess  # nosec B404
 import sys
 from pathlib import Path
-
 from prefect import flow, task, get_run_logger
 
 # Étape qualité/sécurité : on ne cible QUE nos fichiers (sinon le venv est scanné)
 PROJECT_FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py"]
 CSV_PATH = "Churn_Modelling.csv"
 MODEL_PATH = "classifier.joblib"
+API_HOST = "0.0.0.0"  # nosec B104
+API_PORT = "8000"
 TEST_FILE = Path("test_model_pipeline.py")
 
 TEST_TEMPLATE = '''"""Exemple de test unitaire."""
@@ -112,7 +115,23 @@ def evaluate_model_task(model, X_test, y_test):
     from model_pipeline import evaluate_model
 
     return evaluate_model(model, X_test, y_test)
-
+@task(name="Lancer l'API FastAPI")
+def run_api():
+    logger = get_run_logger()
+    if not Path(MODEL_PATH).exists():
+        raise FileNotFoundError(
+            f"{MODEL_PATH} introuvable : lancez d'abord --flow train"
+        )
+    logger.info("API disponible sur http://127.0.0.1:%s/docs (Ctrl+C pour arrêter)", API_PORT)
+    cmd = [
+        sys.executable, "-m", "uvicorn", "app:app",
+        "--host", API_HOST, "--port", API_PORT,
+    ]
+    try:
+        # Pas de capture_output : les logs uvicorn s'affichent en direct
+        subprocess.run(cmd, check=True)  # nosec B603
+    except KeyboardInterrupt:
+        logger.info("API arrêtée.")
 
 # ----------------------------------------------------------------------
 # FLOWS
@@ -154,7 +173,10 @@ def all_flow():
     model = train_model_task(X_train, y_train)
     save_model_task(model)
     return evaluate_model_task(model, X_test, y_test)
-
+@flow(name="api", log_prints=True)
+def api_flow():
+    install_dependencies()
+    run_api()
 
 FLOWS = {
     "all": all_flow,
@@ -163,6 +185,8 @@ FLOWS = {
     "evaluate": evaluate_flow,
     "code": code_flow,
     "install": install_flow,
+    "api": api_flow,
+
 }
 
 

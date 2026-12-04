@@ -79,3 +79,18 @@ def load_model(path="classifier.joblib"):
     model = joblib.load(path)
     print(f"Modèle chargé depuis : {path}")
     return model
+import pandas as pd
+
+def predict(model, features: dict):
+    """Retourne la prédiction (0 ou 1) pour un client."""
+    df = pd.DataFrame([features])
+    return int(model.predict(df)[0])
+import pandas as pd
+
+FEATURES = ["CreditScore", "Gender", "Age", "Tenure", "Balance",
+            "NumOfProducts", "HasCrCard", "IsActiveMember", "EstimatedSalary"]
+
+def predict(model, features: dict):
+    """Retourne la prédiction (0 = reste, 1 = churn) pour un client."""
+    df = pd.DataFrame([features])[FEATURES]   # garantit l'ordre des colonnes
+    return int(model.predict(df)[0])
